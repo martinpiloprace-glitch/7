@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Termínomat</title>
+    <style>
+        body { 
+            font-family: -apple-system, sans-serif; background: #667eea; color: white; padding: 20px; 
+            display: flex; flex-direction: column; align-items: center; justify-content: center; 
+            min-height: 100vh; margin: 0; 
+        }
+        .card { background: rgba(255,255,255,0.2); padding: 15px; border-radius: 15px; margin-bottom: 10px; width: 100%; max-width: 400px; }
+        .controls { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 400px; }
+        input, button { padding: 15px; border-radius: 10px; border: none; font-size: 16px; cursor: pointer; }
+        .hidden { display: none; }
+        .desc { font-size: 0.9em; margin-bottom: 20px; opacity: 0.9; text-align: center; }
+    </style>
+</head>
+<body>
+
+    <div id="main-screen" style="text-align: center; width: 100%; max-width: 400px;">
+        <h1>Termínomat</h1>
+        <p class="desc">Tvůj osobní asistent pro rychlou digitalizaci úkolů pomocí hlasu a fotek.</p>
+        
+        <div class="controls">
+            <input type="text" id="text-input" placeholder="Napiš úkol...">
+            
+            <span style="text-align: left; font-size: 0.9em; margin-bottom: -5px; opacity: 0.9;">📅 Dokdy má být hotovo (Termín):</span>
+            <input type="date" id="date-input">
+            
+            <label style="background:white; color:#667eea; text-align:center; padding:15px; border-radius:10px;">
+                📷 Vyfotit termín
+                <input type="file" id="photo-input" capture="environment" style="display:none">
+            </label>
+
+            <button id="voice-btn" onclick="startVoiceInput(this)" style="background:#ff7675; color:white;">🎤 Hlasové zadávání</button>
+            <button onclick="toggleScreen()" style="background:rgba(255,255,255,0.1); color:white;">📂 Zobrazit přehled</button>
+        </div>
+    </div>
+
+    <div id="archive-screen" class="hidden" style="width: 100%; max-width: 400px;">
+        <h1>Tvůj přehled</h1>
+        <div id="list"></div>
+        <button onclick="toggleScreen()" style="background:white; color:#667eea; width:100%;">Zpět</button>
+    </div>
+
+    <script>
+        let recognition;
+        let isRecording = false;
+
+        function saveData(name, type, value) {
+            let data = JSON.parse(localStorage.getItem('myTerms') || '[]');
+            let rawDate = document.getElementById('date-input').value;
+            // Pokud nezadáš termín, jako fallback se uloží dnešní datum
+            let selectedDate = rawDate ? rawDate : new Date().toISOString().split('T')[0];
+            
+            data.push({ name, type, value, alertDate: selectedDate });
+            localStorage.setItem('myTerms', JSON.stringify(data));
+        }
+
+        document.getElementById('text-input').addEventListener('keypress', function (e) {
+            if (e.key === 'Enter' && this.value.trim() !== "") {
+                saveData(this.value, 'text', null);
+                this.value = '';
+                document.getElementById('date-input').value = ''; // Vyčištění pole data
+                alert('Uloženo!');
+            }
+        });
+
+        function startVoiceInput(btn) {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) { alert("Tvůj prohlížeč nepodporuje hlasové zadávání."); return; }
+            if (!isRecording) {
+                recognition = new SpeechRecognition();
+                recognition.lang = 'cs-CZ';
+                recognition.continuous = true;
+                btn.innerText = "⏹ Zastavit nahrávání";
+                btn.style.background = "#ff9f43";
+                isRecording = true;
+                recognition.start();
+                recognition.onresult = (e) => {
+                    const transcript = e.results[e.results.length - 1][0].transcript;
+                    saveData(transcript, 'text', null);
+                };
+            } else {
+                recognition.stop();
+                btn.innerText = "🎤 Hlasové zadávání";
+                btn.style.background = "#ff7675";
+                isRecording = false;
+                document.getElementById('date-input').value = '';
+                alert('Záznam uložen!');
+            }
+        }
+
+        document.getElementById('photo-input').addEventListener('change', function(e) {
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                saveData("Foto úkol", "photo", ev.target.result);
+                document.getElementById('date-input').value = '';
+                alert('Foto uloženo!');
+            };
+            reader.readAsDataURL(e.target.files[0]);
+        });
+
+        function toggleScreen() {
+            document.getElementById('main-screen').classList.toggle('hidden');
+            document.getElementById('archive-screen').classList.toggle('hidden');
+            if(!document.getElementById('archive-screen').classList.contains('hidden')) renderList();
+        }
+
+        function renderList() {
+            const listDiv = document.getElementById('list');
+            let data = JSON.parse(localStorage.getItem('myTerms') || '[]');
+            listDiv.innerHTML = data.length === 0 ? "<p>Žádné úkoly.</p>" : data.map((item, index) => `
+                <div class="card">
+                    ${item.value ? `<img src="${item.value}" style="width:100%; border-radius:10px;">` : ''}
+                    <p><strong>${item.name}</strong></p>
+                    <small>Termín splnění: ${item.alertDate}</small><br><br>
+                    <button onclick="deleteItem(${index})" style="background:red; color:white; width:100%; padding:10px;">Smazat</button>
+                </div>
+            `).join('');
+        }
+
+        function deleteItem(index) {
+            let data = JSON.parse(localStorage.getItem('myTerms') || '[]');
+            data.splice(index, 1);
+            localStorage.setItem('myTerms', JSON.stringify(data));
+            renderList();
+        }
+    </script>
+</body>
+</html>
